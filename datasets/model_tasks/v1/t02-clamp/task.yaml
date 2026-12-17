@@ -1,0 +1,11 @@
+id: t02-clamp
+title: Clamp
+difficulty: easy
+solution_file: solution.py
+allowed_files: [solution.py]
+test_command: "python3 -m pytest -q tests/"
+timeout_seconds: 300
+prompt: >-
+  Write a Python module implementing clamp(value, lo, hi):
+  returns lo if value < lo, hi if value > hi, otherwise value.
+  Assume lo <= hi. Output ONLY a single ```python code block containing the complete module.

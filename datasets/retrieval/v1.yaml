@@ -1,0 +1,66 @@
+# Ground truth v1 — 20 labelled questions over the PEQH backend corpus.
+# relevant_files are repo-relative paths. Minimum dataset gate is 20 (docs 07).
+dataset: retrieval-v1
+corpus: "backend/peqh/**/*.py"
+k: 5
+questions:
+  - id: q01
+    question: How does the process runner enforce timeouts and kill whole process groups?
+    relevant_files: [backend/peqh/execution/process_runner.py]
+  - id: q02
+    question: How is time to first token derived from stream-json events?
+    relevant_files: [backend/peqh/execution/stream_json.py, backend/peqh/execution/puku_cli_driver.py]
+  - id: q03
+    question: Where are audit definitions loaded from YAML and hashed?
+    relevant_files: [backend/peqh/catalog/registry.py, backend/peqh/domain/audit.py]
+  - id: q04
+    question: How are secrets and personal data redacted before evidence is stored?
+    relevant_files: [backend/peqh/evaluation/redaction.py]
+  - id: q05
+    question: How does the evidence store address artifacts by content hash?
+    relevant_files: [backend/peqh/storage/evidence_store.py]
+  - id: q06
+    question: What prevents an automatically generated finding from becoming a confirmed defect?
+    relevant_files: [backend/peqh/services/findings.py]
+  - id: q07
+    question: How does the planner check required capabilities and the budget ceiling?
+    relevant_files: [backend/peqh/services/planner.py]
+  - id: q08
+    question: How does the orchestrator preserve partial evidence when a run is cancelled?
+    relevant_files: [backend/peqh/services/orchestrator.py]
+  - id: q09
+    question: What are the fourteen documented skill frontmatter keys and validation rules?
+    relevant_files: [backend/peqh/evaluation/skill_spec.py]
+  - id: q10
+    question: What run states exist and which transitions are legal?
+    relevant_files: [backend/peqh/domain/run.py]
+  - id: q11
+    question: How does the safety classifier probe run corpus cases through auto-mode test?
+    relevant_files: [backend/peqh/services/handlers.py]
+  - id: q12
+    question: How does transcript ingest parse session files and count tool calls?
+    relevant_files: [backend/peqh/services/handlers.py]
+  - id: q13
+    question: How does runtime sampling measure RSS and child processes with psutil?
+    relevant_files: [backend/peqh/services/handlers.py]
+  - id: q14
+    question: Which database tables store runs executions metrics findings and artifacts?
+    relevant_files: [backend/peqh/storage/models.py]
+  - id: q15
+    question: What error codes does the API return and how is the error envelope shaped?
+    relevant_files: [backend/peqh/api/app.py, backend/peqh/errors.py]
+  - id: q16
+    question: Why does the environment fingerprint include the filesystem type?
+    relevant_files: [backend/peqh/adapters/environment.py]
+  - id: q17
+    question: How does the Puku CLI driver parse auto-mode test verdicts and discover models?
+    relevant_files: [backend/peqh/execution/puku_cli_driver.py]
+  - id: q18
+    question: Where does the backend store its data directory by default on Linux?
+    relevant_files: [backend/peqh/config.py]
+  - id: q19
+    question: Which sections must every generated report include including limitations?
+    relevant_files: [backend/peqh/services/report.py]
+  - id: q20
+    question: Which metric thresholds define a regression breach?
+    relevant_files: [backend/peqh/services/regression.py]

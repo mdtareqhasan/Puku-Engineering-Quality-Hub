@@ -1,0 +1,44 @@
+audits:
+  - audit_key: hooks-config-validate
+    version: "1.0.0"
+    title: Hooks config validation
+    module: M06
+    category: deterministic
+    summary: Validates hooks settings structure (events, matcher regex, hook types) against the documented shape over fixtures.
+    required_capabilities: [filesystem.read]
+    required_inputs:
+      - name: scan_dir
+        type: string
+        required: false
+        default: fixtures/hooks
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [hooks.files, hooks.mismatches]
+    evidence_policy: [hooks-validation.json]
+    status: available
+    limitations: "Docs list 27 hook events, SDK claims 33 — unknown events flagged for review, vocabulary owned by contract-drift-check."
+
+  - audit_key: regression-compare
+    version: "1.0.0"
+    title: Regression compare
+    module: M06
+    category: regression
+    summary: Compares candidate run metrics vs a baseline run; threshold breaches become inconclusive findings (never auto-labelled regressions).
+    required_capabilities: []
+    required_inputs:
+      - name: baseline_run_key
+        type: string
+        required: true
+      - name: candidate_run_key
+        type: string
+        required: false
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [regression.breaches, regression.metrics_compared]
+    evidence_policy: [regression-compare.json]
+    status: available
+    limitations: "Candidate defaults to latest COMPLETED run of the same audit as the baseline."

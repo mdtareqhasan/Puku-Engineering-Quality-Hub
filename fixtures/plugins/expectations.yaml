@@ -1,0 +1,5 @@
+# Expected plugin validate verdicts per fixture directory.
+expectations:
+  valid-demo: pass
+  invalid-empty-manifest: fail
+  invalid-no-manifest: fail

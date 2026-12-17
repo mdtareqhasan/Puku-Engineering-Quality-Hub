@@ -1,0 +1,37 @@
+# Recorded puku-cli contract, probed 2026-12-17 on this host.
+# contract-drift-check diffs live probes against this file.
+cli_version: 1.8.70-staging-3
+models:
+  - puku-ai-2.7
+  - puku-ai-2.8
+  - claude-opus-4-8
+flags:
+  - --bare
+  - --model
+  - --output-format
+  - --include-partial-messages
+  - --include-hook-events
+  - --max-budget-usd
+  - --json-schema
+  - --permission-mode
+  - --restricted
+  - --god-mode
+  - --tools
+  - --fallback-model
+  - --effort
+  - --mcp-config
+  - --json-schema
+commands:
+  - agents
+  - auth
+  - auto-mode
+  - doctor
+  - install
+  - mcp
+  - plugin
+  - setup-token
+  - update
+subcommands:
+  auto-mode: [test, defaults, config, critique]
+  mcp: [doctor, list, get, add]
+  plugin: [validate, list, marketplace]

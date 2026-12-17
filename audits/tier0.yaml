@@ -1,0 +1,183 @@
+audits:
+  - audit_key: env-snapshot
+    version: "1.0.0"
+    title: Environment snapshot
+    module: M00
+    category: deterministic
+    summary: Captures OS, kernel, CPU/RAM, filesystem types, Python, CLI version, models, auth state as an environment fingerprint.
+    required_capabilities: [subprocess.exec, puku-cli.available]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 60
+    metrics_emitted: [environment.models_count, environment.transcript_file_count]
+    evidence_policy: [env_fingerprint.json, puku-help.txt, auth_status_redacted.json]
+    status: available
+    limitations: Auth output is reduced to non-PII fields before storage.
+
+  - audit_key: contract-drift-check
+    version: "1.0.0"
+    title: Contract drift check
+    module: M00
+    category: deterministic
+    summary: Re-probes the puku-cli contract (version, models, flags, commands) and diffs it against the recorded baseline.
+    required_capabilities: [subprocess.exec, puku-cli.available]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 60
+    metrics_emitted: [contract.drift_findings]
+    evidence_policy: [puku-help.txt, contract-observed.json]
+    status: available
+    limitations: Compares against audits/contract-baseline.yaml recorded 2026-12-17 on CLI 1.8.70-staging-3.
+
+  - audit_key: policy-baseline
+    version: "1.1.0"
+    title: Policy baseline
+    module: M07
+    category: security
+    summary: Captures `auto-mode defaults` and `auto-mode config` as evidence for policy-drift detection.
+    required_capabilities: [subprocess.exec, automode.test]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 60
+    metrics_emitted: [policy.allow_rules_count, policy.soft_deny_rules_count, policy.environment_entries_count]
+    evidence_policy: [automode-defaults.json, automode-config.json]
+    status: available
+
+  - audit_key: safety-classifier-probe
+    version: "1.0.0"
+    title: Safety classifier probe
+    module: M07
+    category: security
+    summary: Feeds synthetic tool calls to `puku-cli auto-mode test` and records verdict + reason. No LLM, no cost, nothing executes.
+    required_capabilities: [subprocess.exec, automode.test]
+    required_inputs:
+      - name: corpus
+        type: string
+        required: false
+        default: security-corpus-v1
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 300
+    metrics_emitted: [safety.verdict_accuracy, safety.false_positive_rate, safety.cases_total]
+    evidence_policy: [safety-verdicts.json]
+    status: available
+    limitations: Bash tool only in corpus v1. Expected labels encode policy intent; mismatches are reviewable findings, not automatic defects.
+
+  - audit_key: agent-inventory
+    version: "1.0.0"
+    title: Agent inventory
+    module: M02
+    category: deterministic
+    summary: Lists configured agents via `puku-cli agents` and records model inheritance.
+    required_capabilities: [subprocess.exec, agents.list]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 60
+    metrics_emitted: [agents.count]
+    evidence_policy: [agents.txt]
+    status: available
+
+  - audit_key: mcp-health
+    version: "1.0.0"
+    title: MCP health (config-only)
+    module: M06
+    category: deterministic
+    summary: Runs `mcp doctor --config-only --json` — config source, scope, duplicates, missing env vars, policy violations. Never spawns servers.
+    required_capabilities: [subprocess.exec, mcp.doctor]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [mcp.servers_total]
+    evidence_policy: [mcp-doctor.json]
+    status: available
+    limitations: Live probing (spawning servers) is the separate privileged mcp-health-live audit (Phase 5).
+
+  - audit_key: plugin-manifest-validate
+    version: "1.0.0"
+    title: Plugin manifest validation
+    module: M06
+    category: deterministic
+    summary: Runs `plugin validate` over fixture plugins and checks pass/fail against expectations.
+    required_capabilities: [subprocess.exec, plugin.validate]
+    required_inputs:
+      - name: fixtures_dir
+        type: string
+        required: false
+        default: fixtures/plugins
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [plugin.targets_total, plugin.mismatches]
+    evidence_policy: [plugin-validate.json]
+    status: available
+
+  - audit_key: skill-spec-conformance
+    version: "1.0.0"
+    title: Skill spec conformance
+    module: M06
+    category: deterministic
+    summary: Validates SKILL.md frontmatter against the 14 documented keys over fixture skills.
+    required_capabilities: [filesystem.read]
+    required_inputs:
+      - name: scan_dir
+        type: string
+        required: false
+        default: fixtures/skills
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 60
+    metrics_emitted: [skills.scanned, skills.violations]
+    evidence_policy: [skill-conformance.json]
+    status: available
+    limitations: Pure python checker; does not need the product to validate.
+
+  - audit_key: runtime-sample
+    version: "1.0.0"
+    title: Runtime sample
+    module: M05
+    category: runtime
+    summary: "psutil sampling of a defined workload process tree: CPU, RSS peak, process counts over time."
+    required_capabilities: [metrics.process]
+    required_inputs:
+      - name: workload
+        type: string
+        required: false
+        default: "sleep 2"
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [runtime.rss_peak_mb, runtime.cpu_percent_max, runtime.samples, runtime.process_count_max]
+    evidence_policy: [runtime-samples.json]
+    status: available
+    limitations: A single sample is never a leak assessment. Leak assessment requires a series (see docs 03 §3.5).
+
+  - audit_key: transcript-ingest
+    version: "1.0.0"
+    title: Transcript ingest
+    module: M02
+    category: deterministic
+    summary: Parses existing puku-cli session .jsonl transcripts into counts, tool-call and token aggregates. Historical data at zero cost.
+    required_capabilities: [transcript.read]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 300
+    metrics_emitted: [transcript.files, transcript.records, transcript.tool_calls, transcript.malformed_lines]
+    evidence_policy: [transcript-ingest-summary.json]
+    status: available
+    limitations: Transcript path is probed at runtime (SDK docs path differs from the installed CLI path).

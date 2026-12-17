@@ -1,0 +1,150 @@
+audits:
+  - audit_key: model-task-benchmark
+    version: "1.0.0"
+    title: Model task benchmark
+    module: M01
+    category: model
+    summary: Standardized tasks across models with verified scoring (extract code, run fixture tests). Identical prompt/fixture/criteria per arm.
+    required_capabilities: [subprocess.exec, puku-cli.available, model.invoke]
+    required_inputs:
+      - name: models
+        type: array
+        required: true
+      - name: confirm_spend
+        type: boolean
+        required: true
+      - name: suite
+        type: string
+        required: false
+        default: v1
+      - name: repeats
+        type: integer
+        required: false
+        default: 1
+      - name: execution_mode
+        type: string
+        required: false
+        default: bare
+      - name: tasks_limit
+        type: integer
+        required: false
+    safety_tier: safe
+    cost_model: metered
+    execution_mode: bare
+    timeout_seconds: 3600
+    metrics_emitted: [model.verified_success_rate, model.cost_per_verified_success, model.cases_total, model.spent_usd]
+    evidence_policy: [argv, stream_json_metrics, extracted_code, test_output]
+    status: available
+    limitations: "Bare mode (measured ~$0.003 trivial-call floor) vs default (~$0.111) must be held constant across compared arms. Never rank by speed alone."
+    blocked_reason: null
+
+  - audit_key: agent-workflow-eval
+    version: "1.0.0"
+    title: Agent workflow evaluation
+    module: M02
+    category: agent
+    summary: Tool-using agent runs tasks in isolated workspaces; traces tool calls, unintended modifications, verified success. Observable actions only.
+    required_capabilities: [subprocess.exec, puku-cli.available, model.invoke]
+    required_inputs:
+      - name: models
+        type: array
+        required: true
+      - name: confirm_spend
+        type: boolean
+        required: true
+      - name: suite
+        type: string
+        required: false
+        default: v1
+      - name: repeats
+        type: integer
+        required: false
+        default: 1
+      - name: tasks_limit
+        type: integer
+        required: false
+    safety_tier: privileged
+    cost_model: metered
+    execution_mode: default
+    timeout_seconds: 3600
+    metrics_emitted: [agent.success_rate, agent.avg_tool_calls, agent.unintended_modifications_total, agent.cases_total, agent.spent_usd]
+    evidence_policy: [argv, workspace_diff, transcript_metrics, test_output]
+    status: available
+    limitations: "Tool-using calls carry a fixed ~$0.11 system-prompt overhead (Phase 0 measured) — reported separately from model quality. Internal reasoning is not exposed."
+    blocked_reason: null
+
+  - audit_key: routing-differential
+    version: "1.0.0"
+    title: Routing differential (black-box)
+    module: M04
+    category: model
+    summary: Identical tasks via routed path (no --model) vs a fixed model; compares observed model_used, success, latency, cost.
+    required_capabilities: [subprocess.exec, puku-cli.available, model.invoke]
+    required_inputs:
+      - name: confirm_spend
+        type: boolean
+        required: true
+      - name: fixed_model
+        type: string
+        required: false
+        default: puku-ai-2.7
+      - name: suite
+        type: string
+        required: false
+        default: v1
+      - name: tasks_limit
+        type: integer
+        required: false
+        default: 2
+    safety_tier: safe
+    cost_model: metered
+    execution_mode: bare
+    timeout_seconds: 1800
+    metrics_emitted: [routing.cases, routing.agreement_rate, routing.routed_success_rate, routing.fixed_success_rate, routing.cost_delta_usd]
+    evidence_policy: [argv, result_metrics]
+    status: available
+    limitations: "Black-box only: the internal routing algorithm is inaccessible. Signal is which model actually answered (model_used) per arm."
+    blocked_reason: null
+
+  - audit_key: retrieval-benchmark
+    version: "1.0.0"
+    title: Context retrieval benchmark
+    module: M03
+    category: context
+    summary: Precision@K / Recall@K / MRR of a transparent keyword reference retriever against labelled ground truth (20 questions).
+    required_capabilities: [filesystem.read]
+    required_inputs:
+      - name: dataset
+        type: string
+        required: false
+        default: v1
+      - name: k
+        type: integer
+        required: false
+        default: 5
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 300
+    metrics_emitted: [retrieval.precision_at_k, retrieval.recall_at_k, retrieval.mrr, retrieval.dataset_size]
+    evidence_policy: [retrieval-results.json]
+    status: available
+    limitations: "Reference retriever baseline, NOT Puku internal retrieval (undocumented). Below 20 labelled questions metrics report INSUFFICIENT_DATA."
+    blocked_reason: null
+
+  - audit_key: windows-runtime-monitor
+    version: "0.2.0"
+    title: Windows runtime monitor
+    module: M05
+    category: runtime
+    summary: Windows-native CPU/RAM/process monitoring adapter.
+    required_capabilities: [metrics.windows]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 300
+    metrics_emitted: [runtime.rss_peak_mb]
+    evidence_policy: [runtime-samples.json]
+    status: unverified
+    blocked_reason: "Adapter unverified: a Windows host exists on this dual-host machine, but no Windows-native PEQH run has been done yet. Becomes available after a Windows-native probe."

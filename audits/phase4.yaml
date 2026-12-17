@@ -1,0 +1,65 @@
+audits:
+  - audit_key: compaction-retention
+    version: "1.0.0"
+    title: Compaction retention
+    module: M03
+    category: context
+    summary: Seeds a session with known facts, adds filler, then probes recall. Retention rate + observed compaction events (hook stream).
+    required_capabilities: [subprocess.exec, puku-cli.available, model.invoke, hook.lifecycle]
+    required_inputs:
+      - name: confirm_spend
+        type: boolean
+        required: true
+      - name: scenario
+        type: string
+        required: false
+        default: scen-orchid
+      - name: model
+        type: string
+        required: false
+    safety_tier: privileged
+    cost_model: metered
+    execution_mode: default
+    timeout_seconds: 1200
+    metrics_emitted: [compaction.retention_rate, compaction.questions_total, compaction.questions_retained, compaction.cost_usd]
+    evidence_policy: [compaction-session.json, argv, result_metrics]
+    status: available
+    limitations: "Short sessions may not trigger compaction at all (large context window) — retention then proves little. Hook-event observation is recorded."
+
+  - audit_key: memory-health-check
+    version: "1.0.0"
+    title: Memory health check
+    module: M03
+    category: context
+    summary: Scans memory markdown for duplicates, likely contradictions and stale entries. Recommendations only — never modifies memory.
+    required_capabilities: [filesystem.read]
+    required_inputs:
+      - name: scan_dir
+        type: string
+        required: false
+        default: fixtures/memory/mixed
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [memory.files_scanned, memory.issues, memory.duplicates, memory.contradictions, memory.stale]
+    evidence_policy: [memory-health.json]
+    status: available
+    limitations: "Heuristic: PUKU.md discovery order and agent-memory format are undocumented. Inferences are labelled in findings."
+
+  - audit_key: context-utilization
+    version: "1.0.0"
+    title: Context utilization
+    module: M03
+    category: context
+    summary: Aggregates recorded token usage vs verified success across executions in the registry.
+    required_capabilities: []
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [context.executions_with_usage, context.tokens_per_verified_task, context.verified_rate_with_usage]
+    evidence_policy: [execution_metrics]
+    status: available
+    limitations: "Token consumption is not context quality. Needs metered executions (Phase 3) to say anything."

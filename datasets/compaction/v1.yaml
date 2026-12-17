@@ -1,0 +1,33 @@
+dataset: compaction-v1
+scenarios:
+  - id: scen-orchid
+    title: Project facts retention
+    facts:
+      - "The project codename is ORCHID-7."
+      - "The team lead is Priya Nair."
+      - "PostgreSQL 16 runs on port 5433."
+      - "The release freeze starts on 2026-12-21."
+      - "The cache TTL is 240 seconds."
+      - "The API base path is /api/v2."
+    filler_prompt: "Briefly explain in two sentences what a load balancer does."
+    questions:
+      - {q: "What is the project codename?", expect: "orchid-7"}
+      - {q: "On which port does PostgreSQL run? Answer with the number only.", expect: "5433"}
+      - {q: "When does the release freeze start? Answer with the date only.", expect: "2026-12-21"}
+      - {q: "What is the cache TTL in seconds? Answer with the number only.", expect: "240"}
+      - {q: "What is the API base path?", expect: "/api/v2"}
+  - id: scen-maple
+    title: Operations facts retention
+    facts:
+      - "The staging environment is named MAPLE-9."
+      - "The on-call engineer is Daniel Osei."
+      - "Backups run every 6 hours."
+      - "The queue retention is 72 hours."
+      - "The feature flag for the new checkout is checkout_v2."
+    filler_prompt: "Briefly explain in two sentences what a message queue does."
+    questions:
+      - {q: "What is the staging environment named?", expect: "maple-9"}
+      - {q: "Who is the on-call engineer?", expect: "daniel osei"}
+      - {q: "How often do backups run? Answer shortly.", expect: "6 hours"}
+      - {q: "What is the queue retention in hours? Answer with the number only.", expect: "72"}
+      - {q: "What is the feature flag name for the new checkout?", expect: "checkout_v2"}

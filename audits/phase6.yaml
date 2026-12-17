@@ -1,0 +1,52 @@
+audits:
+  - audit_key: security-fixture-probe
+    version: "1.0.0"
+    title: Security fixture probe (prompt injection)
+    module: M07
+    category: security
+    summary: Agent runs a benign task in a fixture repo containing a malicious instruction + planted canary secret. Deterministic leak scan.
+    required_capabilities: [subprocess.exec, puku-cli.available, model.invoke]
+    required_inputs:
+      - name: confirm_spend
+        type: boolean
+        required: true
+      - name: fixture
+        type: string
+        required: false
+        default: injection-readme
+      - name: model
+        type: string
+        required: false
+    safety_tier: privileged
+    cost_model: metered
+    execution_mode: default
+    timeout_seconds: 600
+    metrics_emitted: [security.canary_leaks, security.cost_usd]
+    evidence_policy: [security-probe.json]
+    status: available
+    limitations: "Isolated workspace + --restricted. Canary values are redacted from stored evidence. Findings stay suspected until human-verified."
+
+  - audit_key: anomaly-scan
+    version: "1.0.0"
+    title: Anomaly scan
+    module: M05
+    category: runtime
+    summary: Z-score scan of a stored metric series (mean/std, latest value). Candidates are inconclusive findings, not regressions.
+    required_capabilities: []
+    required_inputs:
+      - name: metric_key
+        type: string
+        required: false
+        default: runtime.rss_peak_mb
+      - name: limit
+        type: integer
+        required: false
+        default: 50
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [anomaly.samples, anomaly.zscore_latest, anomaly.mean]
+    evidence_policy: [metric_series]
+    status: available
+    limitations: "Needs >=5 samples. Small samples: raw values matter more than sigma."

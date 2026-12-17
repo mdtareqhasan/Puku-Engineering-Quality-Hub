@@ -1,0 +1,61 @@
+presets:
+  - key: quick-baseline
+    title: Quick baseline
+    description: Environment + contract. First thing on any new machine or CLI version. ~10s, free.
+    audits:
+      - env-snapshot
+      - contract-drift-check
+  - key: free-security-sweep
+    title: Free security sweep
+    description: Safety classifier corpus + policy baseline. Real security findings at zero spend.
+    audits:
+      - safety-classifier-probe
+      - policy-baseline
+  - key: deterministic-tier0
+    title: Full deterministic Tier 0
+    description: Every free, no-LLM audit. The Phase 1 health check.
+    audits:
+      - env-snapshot
+      - contract-drift-check
+      - policy-baseline
+      - safety-classifier-probe
+      - agent-inventory
+      - mcp-health
+      - plugin-manifest-validate
+      - skill-spec-conformance
+      - runtime-sample
+      - transcript-ingest
+  - key: history-import
+    title: History import
+    description: Ingest existing session transcripts into analytics. Free.
+    audits:
+      - transcript-ingest
+  - key: metered-smoke
+    title: Metered smoke (Phase 3)
+    description: First paid run placeholder. Requires confirm_spend + budget ceiling per run (not preset-applied).
+    audits:
+      - model-task-benchmark
+  - key: phase2-runtime
+    title: Phase 2 runtime
+    description: Startup benchmark, memory growth, version probe, checkpoint inspection. All free.
+    audits:
+      - runtime-benchmark
+      - memory-growth-check
+      - version-probe
+      - checkpoint-inspect
+  - key: context-memory-free
+    title: Context & memory (free tier)
+    description: Retrieval benchmark, memory health, context utilization, transcript ingest. All free.
+    audits:
+      - retrieval-benchmark
+      - memory-health-check
+      - context-utilization
+      - transcript-ingest
+  - key: product-reliability-free
+    title: Product reliability (free tier)
+    description: Hooks validation, MCP health (config-only), plugin + skill conformance. All free.
+    audits:
+      - hooks-config-validate
+      - mcp-health
+      - plugin-manifest-validate
+      - skill-spec-conformance

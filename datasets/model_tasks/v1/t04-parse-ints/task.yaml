@@ -1,0 +1,13 @@
+id: t04-parse-ints
+title: Parse integers
+difficulty: medium
+solution_file: solution.py
+allowed_files: [solution.py]
+test_command: "python3 -m pytest -q tests/"
+timeout_seconds: 300
+prompt: >-
+  Write a Python module implementing parse_ints(text):
+  extracts every integer (including negative integers) appearing in text,
+  in order of appearance, and returns them as a list of int.
+  A '-' directly before digits forms a negative number; a lone '-' is ignored.
+  Output ONLY a single ```python code block containing the complete module.

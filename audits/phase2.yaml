@@ -1,0 +1,74 @@
+audits:
+  - audit_key: runtime-benchmark
+    version: "1.0.0"
+    title: Runtime startup benchmark
+    module: M05
+    category: runtime
+    summary: Repeated `puku-cli --version` process-start timings with median/min/max and a series artifact.
+    required_capabilities: [subprocess.exec, puku-cli.available]
+    required_inputs:
+      - name: repeats
+        type: integer
+        required: false
+        default: 5
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 300
+    metrics_emitted: [runtime.start_median_ms, runtime.start_min_ms, runtime.start_max_ms, runtime.start_samples]
+    evidence_policy: [runtime-start-series.json]
+    status: available
+    limitations: "Warm page cache after first run; record mount type + repeats with any comparison."
+
+  - audit_key: memory-growth-check
+    version: "1.0.0"
+    title: Memory growth check
+    module: M05
+    category: runtime
+    summary: Samples RSS over a workload and estimates a growth slope (MB/s). Slope alone is never a leak conclusion.
+    required_capabilities: [metrics.process]
+    required_inputs:
+      - name: workload
+        type: string
+        required: false
+        default: "sleep 6"
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 300
+    metrics_emitted: [memory.growth_slope_mb_per_s, memory.rss_start_mb, memory.rss_end_mb, memory.samples]
+    evidence_policy: [memory-growth-samples.json]
+    status: available
+    limitations: "Short series is inconclusive by design; leak assessment needs a long series with confidence."
+
+  - audit_key: version-probe
+    version: "1.0.0"
+    title: Version probe
+    module: M06
+    category: deterministic
+    summary: Probes every installed puku-cli version binary under ~/.local/share/puku-cli/versions (read-only).
+    required_capabilities: [subprocess.exec]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 300
+    metrics_emitted: [versions.entries, versions.probed]
+    evidence_policy: [versions-probed.json]
+    status: available
+
+  - audit_key: checkpoint-inspect
+    version: "1.0.0"
+    title: Checkpoint inspect
+    module: M06
+    category: deterministic
+    summary: "Inspects ~/.puku-cli/file-history checkpoint snapshots: session count, file count, sampled size."
+    required_capabilities: [filesystem.read]
+    required_inputs: []
+    safety_tier: safe
+    cost_model: free
+    execution_mode: none
+    timeout_seconds: 120
+    metrics_emitted: [checkpoint.sessions, checkpoint.files]
+    evidence_policy: [checkpoint-summary.json]
+    status: available

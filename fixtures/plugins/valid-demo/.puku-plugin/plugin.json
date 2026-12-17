@@ -1,0 +1,6 @@
+{
+  "name": "peqh-valid-demo",
+  "version": "1.0.0",
+  "description": "Valid PEQH fixture plugin for plugin-manifest-validate",
+  "author": {"name": "PEQH Fixtures"}
+}

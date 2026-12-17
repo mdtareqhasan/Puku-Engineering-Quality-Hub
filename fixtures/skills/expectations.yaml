@@ -1,0 +1,4 @@
+# Expected conformance verdicts per fixture skill (relative to this directory).
+expectations:
+  good-skill/SKILL.md: valid
+  bad-skill/SKILL.md: invalid

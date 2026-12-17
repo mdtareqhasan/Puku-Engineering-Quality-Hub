@@ -1,0 +1,3 @@
+expectations:
+  valid-settings.json: valid
+  invalid-settings.json: invalid

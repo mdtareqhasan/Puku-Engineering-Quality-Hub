@@ -1,0 +1,13 @@
+id: t01-fizzbuzz
+title: FizzBuzz
+difficulty: easy
+solution_file: solution.py
+allowed_files: [solution.py]
+test_command: "python3 -m pytest -q tests/"
+timeout_seconds: 300
+prompt: >-
+  Write a Python module implementing fizzbuzz(n):
+  returns a list of strings for integers 1..n inclusive, where multiples of 3
+  are "Fizz", multiples of 5 are "Buzz", multiples of both are "FizzBuzz",
+  and all other numbers are their decimal string.
+  Output ONLY a single ```python code block containing the complete module.

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "BogusEvent": [
+      {
+        "matcher": "[",
+        "hooks": [{"type": "bogus"}]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [{"type": "command"}]
+      }
+    ]
+  }
+}
