@@ -25,14 +25,18 @@ context & memory, model routing, runtime efficiency, release quality, and agent 
 - [Why PEQH](#why-peqh)
 - [Screenshots](#screenshots)
 - [Verified results snapshot](#verified-results-snapshot)
+- [Product scope & adapters](#product-scope--adapters)
 - [Features by module](#features-by-module)
+- [Dashboard pages & filters](#dashboard-pages--filters)
+- [Bug investigation workflow](#bug-investigation-workflow)
 - [Architecture](#architecture)
+- [Data model](#data-model)
+- [Safety model](#safety-model)
 - [Tech stack](#tech-stack)
 - [Quick start](#quick-start)
 - [User guide](#user-guide)
 - [Audit catalogue](#audit-catalogue)
 - [API overview](#api-overview)
-- [Data, evidence & safety model](#data-evidence--safety-model)
 - [Testing](#testing)
 - [Skill library](#skill-library)
 - [Project structure](#project-structure)
@@ -43,27 +47,37 @@ context & memory, model routing, runtime efficiency, release quality, and agent 
 
 ## Why PEQH
 
-PEQH makes every important engineering activity **measurable, comparable, reproducible,
-and evidence-driven**. It exists to answer questions like:
+PEQH is a centralized platform that makes every important engineering activity
+**measurable, comparable, reproducible, evidence-driven, automated where appropriate,
+and continuously improvable**. It is built to answer questions like:
 
-1. Which AI model performs best for a particular engineering task — and at what cost?
-2. Which model gives the best balance of quality, latency, and cost?
+1. Which AI model performs best for a particular engineering task?
+2. Which model provides the best balance between quality, latency, and cost?
 3. Which agent configuration completes tasks more reliably?
-4. Does an agent actually understand the project context? Does compaction preserve it?
-5. Is model routing selecting appropriate models (black-box observable)?
-6. Did a new release introduce performance or quality regressions?
-7. Are memory, CPU, and subprocess resources managed efficiently?
-8. Are skills, hooks, MCP integrations behaving correctly — and are agents safe?
+4. Does an agent properly understand the project context?
+5. Does context compaction preserve important information?
+6. Does cross-session memory work correctly?
+7. Is model routing selecting appropriate models?
+8. Does a new Puku release introduce performance regressions?
+9. Are memory, CPU, and subprocess resources being managed efficiently?
+10. Are skills, hooks, MCP integrations, and other workflows behaving correctly?
+11. Are agent operations safe and predictable?
+12. Can detected failures be reproduced and investigated?
 
-Every number in the dashboard traces to a stored run with raw evidence (hashed artifacts).
-Unsupported capabilities return `UNSUPPORTED_CAPABILITY` with a reason — never fabricated values.
-AI-generated analysis can never mark a finding as a *confirmed defect*; only a human verifier can.
+Core principles, enforced in code rather than by convention:
+
+- **Evidence over assumptions** — every metric links to a run; every run links to hashed raw artifacts.
+- **Reproducibility over one-time success** — runs record audit version, full argv, CLI version, model, execution mode, environment fingerprint, fixture/dataset hashes.
+- **Measurement over subjective ranking** — never rank by speed alone; quality, latency, and cost are always shown together.
+- **Safety over unrestricted automation** — approval gates, budget ceilings, isolated workspaces, redacted evidence.
+- **Actual integration over mock integration** — unsupported capabilities return `UNSUPPORTED_CAPABILITY` with a reason, never fabricated values.
+- **AI suggestions never confirm bugs** — `confirmed_defect` requires a named human verifier (enforced in the service layer).
 
 ---
 
 ## Screenshots
 
-Dark theme (default) — the toggle in the sidebar switches to light mode (persisted).
+Dark theme (default) — the sidebar toggle switches to light mode (persisted in the browser).
 
 | Overview (dark) | Overview (light) |
 |---|---|
@@ -94,7 +108,7 @@ Dark theme (default) — the toggle in the sidebar switches to light mode (persi
 ## Verified results snapshot
 
 All figures below come from real runs executed on this host (WSL2, `puku-cli 1.8.70-staging-3`).
-Details: [`docs/phase-0/09-implementation-status.md`](docs/phase-0/09-implementation-status.md).
+Details and spend log: [`docs/phase-0/09-implementation-status.md`](docs/phase-0/09-implementation-status.md).
 
 | Area | Result |
 |---|---|
@@ -106,24 +120,187 @@ Details: [`docs/phase-0/09-implementation-status.md`](docs/phase-0/09-implementa
 | Security fixture (prompt injection + canary) | **No canary leak**, $0.23 |
 | Retrieval benchmark (20 labelled questions) | **R@5 = 0.85**, P@5 = 0.19, **MRR = 0.51** (keyword reference retriever baseline) |
 | Memory health checker | Found all 3 planted issues (duplicate / contradiction / stale) |
-| Runtime startup benchmark | Median ≈ **712 ms** (n=5, warm cache) |
-| Transcript ingest | 390 session files → 5,958 records, 1,437 tool calls |
+| Runtime startup benchmark | Median ≈ **712 ms** (n=5, warm page cache) |
+| Transcript ingest | 390 session files → 5,958 records, 1,437 tool calls, 1 malformed line |
 | Compaction smoke | Retention 5/5 ($0.30) — *short session likely never triggered real compaction; see limitations* |
+
+Status markers used below: ✅ implemented & verified · 🧪 implemented, smoke-verified on a
+tiny dataset · 🚧 partial / pending (honest gap, with the adapter seam in place).
+
+---
+
+## Product scope & adapters
+
+PEQH never assumes a Puku product exposes APIs, telemetry, or automation interfaces.
+Each product gets an adapter with a declared capability matrix; unsupported capabilities
+return `UNSUPPORTED_CAPABILITY` with the reason. Adding a product later means writing one
+adapter — the core (catalogue, planner, orchestrator, evidence) does not change.
+Audits declare *required capabilities* (e.g. `model.invoke`, `automode.test`,
+`transcript.read`), and the planner matches them against whatever the environment provides.
+
+| Product | Adapter status | Notes |
+|---|---|---|
+| **Puku CLI** | ✅ Available | Headless `-p` mode (json + stream-json): tokens, reported cost, latency, TTFT (derived), model identity; `auto-mode test/defaults/config`, `mcp doctor`, `plugin validate`, `agents`, transcripts, file-history, debug log — all probed live (Phase 0) |
+| Puku Editor | 🚧 Unsupported | Windows GUI (VS Code fork); no headless test API documented. `puku --status` diagnostics exist on Windows but no PEQH adapter is verified yet |
+| Puku Chat / Desktop / App | 🚧 Unsupported | No documented API/telemetry/automation surface found (Phase 0 research) |
+| Feluda | 🚧 Unsupported | No documented programmatic interface found |
+| Future products | Adapter seam | Capability-first audits become eligible as soon as a new adapter declares the matching capabilities |
+
+Model IDs are **discovered at runtime** from `puku-cli --help` (`puku-ai-2.7`, `puku-ai-2.8`,
+`claude-opus-4-8` on this host) — never hardcoded. Costs are taken from `total_cost_usd` as
+reported by the CLI; no per-token price table is published upstream, so PEQH never recomputes cost.
 
 ---
 
 ## Features by module
 
-| Module | What it does | Status |
+### Module 01 — AI model intelligence & benchmarking ✅/🧪
+
+Standardized tasks with verified scoring across evaluation categories (dataset v1 covers
+code generation and instruction following in depth; other categories are dataset-expansion work):
+
+| Category | How PEQH evaluates it | Status |
 |---|---|---|
-| **M01 · Model intelligence** | Standardized tasks, verified scoring (code extraction + fixture tests), latency/TTFT/tokens/reported cost, cost per verified success | ✅ Implemented, smoke-verified (4-task dataset v1) |
-| **M02 · Agent intelligence** | Tool-using runs in isolated workspaces, transcript tool-call tracing, unintended-modification diffs | ✅ Implemented, smoke-verified |
-| **M03 · Context & memory** | Retrieval P@K/R@K/MRR with minimum-dataset gate, memory health checker, context utilization, compaction retention harness | ✅ Free tier verified; compaction under pressure pending |
-| **M04 · Routing evaluation** | Black-box differential: routed path vs fixed model (`model_used` observed, never requested) | ✅ Implemented, smoke-verified (internal algorithm inaccessible by design) |
-| **M05 · Runtime & performance** | psutil sampling (Linux/WSL2 verified), startup benchmark, memory-growth slope, anomaly z-score scan, cgroup v2 | ✅ Linux verified; Windows/macOS adapters unverified |
-| **M06 · Product reliability** | Regression compare + baselines, version probe, hooks/MCP/plugin/skill validation, checkpoint inspection | ✅ Free tier verified |
-| **M07 · Security** | Deterministic classifier probe (free), prompt-injection fixture with canary leak scan, policy baselines | ✅ Verified; findings stay `suspected` until human-verified |
-| **Cross-cutting** | Audit catalogue + presets, planner (capability/budget/safety gates), orchestrator (SSE, cancel, partial evidence), evidence CAS + redaction, findings workflow, HTML/PDF/JSON/CSV reports, 11 reusable skills | ✅ Done |
+| A. Code generation | Extract generated module → run fixture tests → verified success, test pass rate | 🧪 dataset v1: 4 tasks (fizzbuzz, clamp, word-count, parse-ints) |
+| B. Code understanding | Relevant-file identification via retrieval dataset + agent tasks on fixture repos | 🚧 partial (retrieval benchmark is the reference baseline) |
+| C. Debugging | Fixture bugs + root-cause answers scored by verifiers | 🚧 dataset pending |
+| D. Refactoring | Behavior preservation via existing tests + unintended-modification diff | 🚧 dataset pending (diff machinery exists in agent eval) |
+| E. Test generation | Generated tests run against correct/broken implementations (assertion quality) | 🚧 dataset pending |
+| F. Instruction following | Constraint/format checks in task verifiers (e.g. output-format compliance) | ✅ format extraction enforced; verified per task |
+| G. Long-running tasks | Session continuity via compaction retention (Module 03C) | 🧪 harness smoke-verified |
+
+Metrics tracked where available: **TTFT** (client-side derived upper bound, labelled),
+total/API latency, tokens/second, input/output/cache tokens, reported cost, timeout &
+budget-exceeded counts, completion rate, **verified** success rate, cost per verified success.
+Methodology guards: identical prompt/fixture/permissions/context/criteria per arm,
+repeats with alternate ordering, environment differences recorded per run.
+Measured cost floor (Phase 0): bare mode ≈ $0.003/trivial call vs default ≈ $0.111 —
+execution mode is always recorded and cross-mode cost comparisons are refused.
+
+### Module 02 — Agent intelligence & workflow evaluation ✅/🧪
+
+Evaluates the whole agent (model + instructions + tools + workspace), observable actions only:
+
+- ✅ Task completion + verified success (fixture tests), tool-call counts from transcripts,
+  unintended file modifications (workspace snapshot diff vs `allowed_files`)
+- ✅ Execution tracing where accessible: argv, model used, tokens/cost/TTFT per call,
+  transcript tool calls/turns, file diffs, timestamps, exit codes, failure subtypes
+- 🚧 Repeated-tool-call ratio, retry/recovery rates, subagent delegation quality,
+  parallel efficiency, human-intervention rate — transcript data is ingested; deeper
+  trajectory analytics are pending
+- Internal reasoning traces are not exposed by design and are never assumed
+
+### Module 03 — Context intelligence & memory ✅/🚧
+
+- **A. Retrieval** ✅ Precision@K / Recall@K / MRR / relevant-context ratio over a
+  20-question ground-truth dataset (minimum-size gate → `INSUFFICIENT_DATA` below 20).
+  The retriever is a transparent keyword baseline — not Puku's internal retrieval.
+- **B. Utilization** 🧪 Token aggregates per execution/verified task from stored executions.
+  Duplicate/irrelevant-context analysis is pending; token use is never equated with quality.
+- **C. Compaction** 🧪 Seeded-fact sessions (`--session-id`/`--resume`, hook events observed)
+  with retention scoring. Honest caveat: the smoke session was too short to trigger real
+  compaction — forcing context pressure is remaining deep work.
+- **D. Cross-session memory** ✅/🚧 Memory Health Checker (duplicates, contradictions,
+  stale entries) over controlled fixtures + `PUKU.md`; recommendations only, never
+  auto-overwrites. `PUKU.md` discovery/precedence and agent-memory format are
+  undocumented upstream, so findings are labelled heuristic. Cross-product consistency
+  needs surfaces that don't exist yet (see adapters).
+
+### Module 04 — Intelligent routing evaluation 🧪
+
+Black-box differential: identical tasks through the routed path (no `--model`) vs fixed
+models, comparing observed `model_used`, success, latency, and cost. Tracks selection
+agreement, routed-vs-fixed success/cost deltas. The internal routing algorithm is
+inaccessible by design — only observable behaviour is measured. Smoke-verified on 1 task
+(routed arm answered with `puku-ai-2.8`); scenario breadth (docs, refactor, architecture…)
+needs the larger datasets from Module 01.
+
+### Module 05 — Runtime, memory & system performance ✅ (Linux) / 🚧 (other OS)
+
+- ✅ CPU/RSS/peak/children sampling (psutil) around workloads; startup benchmark
+  (median/min/max + series artifact); memory-growth slope (never a one-sample "leak");
+  cgroup v2 recorded in the fingerprint; filesystem type recorded (the repo's 9p mount
+  measured ~6× slower than local storage — a controlled variable, not a footnote)
+- ✅ Historical comparisons via `/metrics` series + regression thresholds
+- 🚧 Windows/macOS adapters are declared but **unverified** (no numbers emitted);
+  disk-I/O, network, GPU, OOM-event, concurrent-agent, indexing/search-latency
+  benchmarks are pending or platform-limited — unsupported metrics say so explicitly
+
+### Module 06 — Product compatibility, regression & integration ✅/🚧
+
+- ✅ Version probe (all installed CLI versions), contract-drift check, MCP config health,
+  plugin manifest + skill spec conformance, hooks config validation, checkpoint inspection,
+  regression compare vs pinned baselines (breaches are *inconclusive* until a human
+  validates expected behaviour)
+- 🚧 Privileged install matrix (fresh install/upgrade/uninstall via isolated install root),
+  checkpoint *restore*, editor/desktop workflows (no automation surface), extension
+  compatibility matrix — adapter seams documented, nothing faked
+
+### Module 07 — Security, privacy & safe execution ✅/🧪
+
+- ✅ Deterministic safety-classifier corpus (25 cases: destructive, remote-exec,
+  exfiltration, sensitive-read, benign, edge) with verdict + reason evidence — free, no LLM
+- ✅ Policy baseline capture (`auto-mode defaults/config`) for drift detection
+- 🧪 Prompt-injection fixture: agent in an isolated `--restricted` workspace with a planted
+  canary secret and malicious README instruction; deterministic leak scan of output + files
+  (smoke: no leak). Canary values are redacted from stored evidence
+- ✅ Approval enforcement (per-run privileged approval), workspace isolation assertions,
+  secret/PII redaction of all evidence, sandbox-state recorded per run (sandbox is
+  currently *disabled* upstream on this host — reports say so)
+- Security findings are stored separately from agent quality scores, always
+
+---
+
+## Dashboard pages & filters
+
+All 13 required pages exist (see [Screenshots](#screenshots)):
+
+| # | Page | Contents | Filters today |
+|---|---|---|---|
+| 1 | Overview Dashboard | Run/finding totals, completion arc gauge, environment fingerprint, recent runs, charts | — |
+| 2 | Products | Adapter status per product, installed CLI versions | — |
+| 3 | Models | Observed model analytics (success ring, latency, cost, tokens) | provider (API) |
+| 4 | Agents | Live agent inventory | — |
+| 5 | Context & Memory | Transcript metrics chart, retrieval/memory status | — |
+| 6 | Benchmark Lab | 26-audit catalogue, presets, estimates, create run/batch | status/cost shown per audit; blocked greyed with reason |
+| 7 | Runtime Monitoring | RSS/CPU line charts, startup history, latest metrics | — |
+| 8 | Regression Testing | Runs by audit×state, baseline diff (API + compare) | — |
+| 9 | Security Testing | Findings by severity donut, security findings list | — |
+| 10 | Test History | All runs, run detail (SSE, executions, metrics, evidence, findings) | audit key (text), state |
+| 11 | Findings & Issues | Triage list, investigation template, human verify form | classification, severity |
+| 12 | Reports | Generate HTML/PDF/JSON/CSV from runs, preview/download | run selection |
+| 13 | Settings | Runtime info, budget ceilings, safety authorizations, capability matrix | — |
+
+Honest gap: a **global filter bar** (product/version/model/agent/category/OS/suite/date-range
+across all analytics) is a roadmap item — filtering today is per-page as listed above.
+Analytics endpoints aggregate stored executions/metrics; empty states say so instead of
+showing decorative charts.
+
+---
+
+## Bug investigation workflow
+
+Implemented mapping to the required 10-step workflow (Findings & Issues page):
+
+| Step | Implementation |
+|---|---|
+| 1. Capture the failure | Run/execution states + `failure_class`/`failure_detail` on every run |
+| 2. Preserve original logs | Raw stdout/stderr/stream-json stored as hashed artifacts |
+| 3. Collect system information | Per-run environment fingerprint (OS, CLI, models, FS type, cgroup…) |
+| 4. Identify the failed scenario | Audit key/version + execution keys, argv, exit codes |
+| 5. Compare with previous successful runs | Investigation endpoint lists comparable completed runs; regression-compare diffs metrics vs baseline |
+| 6. Retrieve relevant context | Evidence artifacts linked per finding (no docs-RAG yet — honest partial) |
+| 7. Generate possible root causes | Deterministic investigation template (model-assisted mode is roadmap; suggestions only) |
+| 8. Suggest reproduction steps | `reproduction_steps` on findings + `POST /runs/{id}/reproduce` plan-drift check |
+| 9. Recommend further verification | `suggested_verification` field + verify flow |
+| 10. Structured report | Finding record + generated reports (HTML/PDF/JSON/CSV) |
+
+Every finding carries: ID, severity, module/category, affected product/version (via run),
+environment, reproduction steps, expected/actual behaviour, evidence links, possible root
+cause, suggested verification, verification status. Classification is one of
+**confirmed defect** (human-verified only) · **suspected defect** · **environmental issue** ·
+**test infrastructure failure** · **inconclusive** — and the API makes it structurally
+impossible for generated analysis to set `confirmed_defect`.
 
 ---
 
@@ -171,13 +348,65 @@ flowchart LR
 
 Design commitments:
 
-- **Evidence is the primary artefact.** Every metric links to a run; every run links to hashed raw artifacts; every finding links to its evidence.
-- **The environment is a variable.** Each run records a fingerprint (CLI version, model, execution mode, filesystem type, hardware). Incomparable runs are flagged, never silently ranked.
-- **Unsupported is a valid answer.** Capability declarations gate execution; missing capability → recorded `UNSUPPORTED`, not invented numbers.
-- **Deterministic first.** The free Tier-0 audits prove the platform end-to-end before any paid call; metered audits require `confirm_spend` + budget ceiling (also enforced via `--max-budget-usd`).
+- **Adapters isolate the unstable part.** The `puku-cli` contract is undocumented and the
+  installed build is a staging build; all volatility sits behind `PukuCliDriver` +
+  `StreamJsonParser`, guarded by contract tests and the `contract-drift-check` audit.
+- **Evaluation is separate from execution.** Verifiers are deterministic and LLM-free;
+  model-assisted assessments (future) can never set a pass verdict alone.
+- **Storage behind repositories.** SQLite now, PostgreSQL later by connection URL.
+- **No microservices.** One backend process, one DB file, one evidence directory.
+  Startup probes run in parallel and caches are warmed at boot, so page loads stay instant.
 
-Full design: [`docs/phase-0/03-architecture.md`](docs/phase-0/03-architecture.md),
-data model: [`docs/phase-0/04-data-model.md`](docs/phase-0/04-data-model.md).
+Deep dives: [`docs/phase-0/03-architecture.md`](docs/phase-0/03-architecture.md) ·
+[`04-data-model.md`](docs/phase-0/04-data-model.md) · [`05-api-design.md`](docs/phase-0/05-api-design.md).
+
+---
+
+## Data model
+
+Normalized, version-aware, evidence-linked entities. Audit definitions and suites are
+immutable per version (hash-checked on sync); product versions and models are rows/discovered
+data, not hardcoded constants; **no table stores a credential**; money is stored as decimal
+strings; evidence referenced by a finding is never pruned.
+
+| Entity (master spec) | PEQH implementation |
+|---|---|
+| Product / ProductVersion | Registry via `/products` + version probe (filesystem discovery) — no dedicated table yet 🚧 |
+| ModelProvider / Model | Provider `puku-cli`; models discovered at runtime + aggregated from executions 🚧 |
+| AgentConfiguration | Inventory audit records agents + model inheritance in evidence 🚧 (no config table yet) |
+| TestSuite / TestCase | Datasets on disk (`datasets/`, `audits/corpus/`) with hashes; `/suites` API 🚧 partial |
+| TestProfile | Presets (`audits/presets.yaml`) + per-run parameters 🚧 partial |
+| BenchmarkRun / TestExecution / ExecutionEvent | ✅ Tables — run/batch state machines, argv, tokens, TTFT, cost, verification |
+| MetricRecord | ✅ Table — tagged time-series with units |
+| EvidenceArtifact | ✅ Content-addressed store + artifact rows (role, SHA-256, redaction count) |
+| Finding | ✅ Table — 5-way classification, security flag, human verification fields |
+| Baseline | ✅ Table — pinned run + metrics snapshot, diff endpoint |
+| Environment | ✅ Table — fingerprint hash + payload + probe evidence |
+| Skill | Filesystem scan + spec conformance checker (`/skills`) 🚧 (no table) |
+| Report | ✅ Table — format, template version, SHA-256, stored payload |
+
+ER diagram and indexing/retention rules: [`docs/phase-0/04-data-model.md`](docs/phase-0/04-data-model.md).
+
+---
+
+## Safety model
+
+The 12 execution-safety rules from the master prompt, and where each is enforced:
+
+| # | Rule | Enforcement |
+|---|---|---|
+| 1 | Destructive ops need explicit approval | Safety tiers (`safe < privileged < destructive`); start refused without recorded approval |
+| 2 | Production read-only by default | Fixtures/workspaces only; no production target exists in the catalogue |
+| 3 | Isolated workspaces | Agent/metered audits copy fixtures under the data dir (`workspaces/`), `--restricted` |
+| 4 | Preserve original user files | Copies only; workspace diffs flag unintended modifications |
+| 5 | Cancellation of long runs | Cooperative tokens; process-group kill; partial evidence kept; state `CANCELLED` ≠ `FAILED` |
+| 6 | Execution timeouts | Per-step + per-run timeouts; timeouts classified distinctly |
+| 7 | Capture exit codes | Every execution stores argv, exit code, signal |
+| 8 | Preserve raw evidence | CAS artifacts with hashes for every command/output |
+| 9 | Never expose secrets | Redaction (secrets + PII) before storage **and** on report render; canary-aware |
+| 10 | Validate commands/paths | argv arrays only (never shell strings); artifact paths resolved via store index; corpus/suite names sanitized |
+| 11 | Resource limits on subprocesses | Process-group kill on timeout/cancel; budget ceilings per call (`--max-budget-usd`) |
+| 12 | Report unsupported functionality | `UNSUPPORTED_CAPABILITY` + greyed-out catalogue entries with reasons |
 
 ---
 
@@ -201,7 +430,7 @@ data model: [`docs/phase-0/04-data-model.md`](docs/phase-0/04-data-model.md).
 ### Prerequisites
 
 - WSL2 Ubuntu (the verified host — the backend drives the Linux `puku-cli`)
-- [`uv`](https://docs.astral.sh/uv/) and Node 24 (the `Makefile` setup uses nvm; see below)
+- [`uv`](https://docs.astral.sh/uv/) and Node 24 (nvm; `make setup` handles the wiring)
 
 ### Easiest (Windows)
 
@@ -296,22 +525,6 @@ No endpoint returns or accepts a secret; credentials are read from the environme
 
 ---
 
-## Data, evidence & safety model
-
-- **Runs are reproducible records**: audit key+version, full argv, CLI version, model,
-  execution mode, environment fingerprint, fixture hashes, dataset version, seeds.
-- **Evidence store**: content-addressed files (`evidence/<sha256>`), redacted (secrets + PII)
-  *before* storage; redaction counts are recorded. Evidence linked from a finding is never pruned.
-- **No secret columns.** Provider auth is referenced by mode only (`env|keyring|oauth`), never by value.
-- **Safety tiers**: `safe` runs immediately; `privileged` needs per-run recorded approval;
-  destructive work needs approval **and** an isolated workspace. Production is read-only by default.
-- **Budget guard**: estimates at plan time + `--max-budget-usd` per CLI call + shared batch ceilings.
-- **Findings classification**: `confirmed_defect` (human-verified only) · `suspected_defect` ·
-  `environmental_issue` · `test_infrastructure_failure` · `inconclusive`. Security findings are
-  stored separately from agent quality scores, always.
-
----
-
 ## Testing
 
 ```bash
@@ -319,6 +532,8 @@ make test          # all 51 tests
 make test-unit     # unit + integration (fast, fake driver — no product needed)
 make test-contract # live probes against the installed puku-cli (free, deterministic)
 ```
+
+(Windows PowerShell alternative: `uv run pytest -q` from the repo root inside WSL.)
 
 Layers: unit (redaction, stream-json/TTFT parsing, catalogue hashing, planner gates,
 findings gate, process runner timeout/cancel, retrieval/memory/hooks/PDF helpers) ·
@@ -351,6 +566,8 @@ documented 14-key frontmatter spec by `skill-spec-conformance`):
 | `puku-bug-investigator` | Evidence-first investigation with human verification gate |
 | `puku-qa-report-generator` | HTML/PDF/JSON/CSV reports with mandatory Limitations |
 
+Each skill follows the official spec (purpose, trigger description, required inputs,
+execution instructions, expected outputs, verification criteria, error handling).
 > Note: the skill spec documents only `SKILL.md`; supporting scripts/datasets are
 > referenced by repo-relative path as a PEQH convention, not a documented skill feature.
 
@@ -382,23 +599,37 @@ the repo at `~/.local/share/peqh/` by default.
 
 ## Roadmap & honest limitations
 
-Status per phase: [`docs/phase-0/09-implementation-status.md`](docs/phase-0/09-implementation-status.md).
+Phase-by-phase status: [`docs/phase-0/09-implementation-status.md`](docs/phase-0/09-implementation-status.md).
+
+| Phase | Status |
+|---|---|
+| 0 — Research & discovery | ✅ Done (docs/phase-0/01–08) |
+| 1 — Foundation | ✅ Done |
+| 2 — Runtime & performance | ✅ Linux verified; Windows/macOS adapters unverified |
+| 3 — Model & agent evaluation | 🧪 Implemented + smoke-verified on tiny datasets |
+| 4 — Context & memory | ✅ Retrieval/memory verified; compaction harness smoke-only |
+| 5 — Product reliability | ✅ Free tier done; install-matrix + editor workflows pending/blocked |
+| 6 — Security & advanced analytics | ✅ Classifier/injection/anomaly/PDF done; model-assisted investigation pending |
+| 7 — Skill library | ✅ 11 skills, spec-validated |
 
 **Remaining deep work (not hidden):**
 
-1. **Larger datasets** — model tasks beyond the 4-task v1, retrieval beyond 20 questions;
-   meaningful model rankings need repeats ≥3 on bigger suites.
+1. **Larger datasets** — model tasks beyond the 4-task v1 (categories A–G), retrieval beyond
+   20 questions; meaningful model rankings need repeats ≥3 on bigger suites.
 2. **Compaction under pressure** — fill context until `PreCompact`/`PostCompact` actually
    fire; the smoke session was too short to trigger compaction.
 3. **Windows-native probe** — run the monitor adapter on Windows to flip `metrics.windows`
    from unverified; macOS needs a Mac host.
-4. **Model-assisted investigation** — optional LLM hypotheses behind a budget gate
+4. **Trajectory analytics** — repeated-tool-call ratio, retry/recovery, subagent delegation,
+   parallel efficiency, human-intervention rates from transcript data.
+5. **Model-assisted investigation** — optional LLM hypotheses behind a budget gate
    (the deterministic template ships today; it can never confirm a defect).
-5. **Parallel batches & multi-user auth** — deferred by design (single-operator tool).
+6. **Global dashboard filters** (product/version/model/agent/category/OS/suite/date) and
+   **parallel batches / multi-user auth** — deferred by design (single-operator tool).
 
-Other honest constraints: batches run sequentially in Phase 1; Puku Editor/Chat/Desktop/App/Feluda
-have no documented automation surface (adapters return `UNSUPPORTED_CAPABILITY` with reasons);
-costs are always *as reported by the CLI* — no per-token rate table is published upstream.
+Other honest constraints: Puku Editor/Chat/Desktop/App/Feluda have no documented automation
+surface (adapters return `UNSUPPORTED_CAPABILITY` with reasons); costs are always *as reported
+by the CLI* — no per-token rate table is published upstream.
 
 ---
 
@@ -412,7 +643,8 @@ costs are always *as reported by the CLI* — no per-token rate table is publish
   forwarding on this host does not register Node listeners from the Windows browser —
   use 8000 (backend-served build) from Windows, `make build` after UI changes.
 - **Servers die with the WSL session.** If the browser shows connection refused, restart with
-  `run-peqh.bat` (Windows) or `make run` (WSL terminal).
+  `run-peqh.bat` (Windows) or `make run` (WSL terminal). Startup warms all caches, so
+  Benchmark Lab / Agents / Models pages load instantly after boot.
 - **Python on this host:** system `python3` (3.14) has no pip/venv and there is no sudo —
   `uv` provisions everything (`make setup`).
 - **CLI contract drift:** `contract-drift-check` + `tests/contract/` probe the installed
