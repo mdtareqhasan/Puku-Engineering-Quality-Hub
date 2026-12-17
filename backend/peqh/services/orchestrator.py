@@ -101,7 +101,7 @@ class Orchestrator:
     # -- environment / capabilities ----------------------------------------
     async def capabilities(self, *, refresh: bool = False) -> list[Capability]:
         cached = self._capabilities_cache
-        if cached is not None and not refresh and (time.monotonic() - cached[0]) < 60:
+        if cached is not None and not refresh and (time.monotonic() - cached[0]) < 300:
             return cached[1]
         caps = await probe_capabilities(self._driver, self._runner, self._settings)
         self._capabilities_cache = (time.monotonic(), caps)

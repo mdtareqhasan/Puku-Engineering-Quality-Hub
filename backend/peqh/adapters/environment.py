@@ -7,6 +7,7 @@ Auth output is reduced to non-PII fields before it ever reaches a payload.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -93,24 +94,28 @@ async def collect_environment(driver: PukuCliDriver, settings: Settings) -> dict
     }
 
     if driver.available():
-        try:
-            payload["puku_cli_version"] = await driver.version()
-        except Exception as exc:  # probe failures are data, not crashes
-            payload["puku_cli_version_error"] = f"{type(exc).__name__}: {exc}"
-        try:
-            payload["models"] = await driver.models()
-        except Exception as exc:
-            payload["models_error"] = f"{type(exc).__name__}: {exc}"
-        try:
-            auth = await driver.auth_status()
+        # Parallel probes: each puku-cli spawn costs ~700ms; sequential probing made
+        # page loads (Lab/Agents) lag seconds. Failures are data, not crashes.
+        async def _probe(coro, key, transform=None):
+            try:
+                value = await coro
+                payload[key] = transform(value) if transform else value
+            except Exception as exc:
+                payload[f"{key}_error"] = f"{type(exc).__name__}: {exc}"
+
+        def _auth_min(auth: dict) -> dict:
             # Non-PII fields only. Email/name/IDs never enter a fingerprint or artifact.
-            payload["auth"] = {
+            return {
                 "loggedIn": bool(auth.get("loggedIn")),
                 "provider": auth.get("provider"),
                 "apiProvider": auth.get("apiProvider"),
             }
-        except Exception as exc:
-            payload["auth_error"] = f"{type(exc).__name__}: {exc}"
+
+        await asyncio.gather(
+            _probe(driver.version(), "puku_cli_version"),
+            _probe(driver.models(), "models"),
+            _probe(driver.auth_status(), "auth", _auth_min),
+        )
 
     path, count = transcript_dir()
     payload["transcript_dir"] = str(path) if path else None
@@ -146,41 +151,38 @@ async def probe_capabilities(
         )
     )
 
-    # automode.test — live benign probe (free, deterministic).
+    # Live CLI probes run IN PARALLEL (each spawn ~700ms; sequential made Lab page lag).
     if cli_available:
-        try:
-            verdict = await driver.auto_mode_test("Bash", {"command": "ls"})
-            ok = verdict["decision"] in {"allow", "deny"}
-            add(Capability("automode.test", ok, "probe", detail=f"benign probe -> {verdict['decision'] or 'no decision'}"))
-        except Exception as exc:
-            add(Capability("automode.test", False, "probe", reason=f"{type(exc).__name__}: {exc}"))
-        try:
-            agents_result = await driver.agents()
-            add(Capability("agents.list", agents_result.exit_code == 0, "probe"))
-        except Exception as exc:
-            add(Capability("agents.list", False, "probe", reason=f"{type(exc).__name__}: {exc}"))
-        try:
-            help_result = await runner.run([driver.binary, "mcp", "doctor", "--help"], timeout_s=20)
-            add(
-                Capability(
-                    "mcp.doctor",
-                    "--config-only" in (help_result.stdout + help_result.stderr),
-                    "probe",
-                )
-            )
-        except Exception as exc:
-            add(Capability("mcp.doctor", False, "probe", reason=f"{type(exc).__name__}: {exc}"))
-        try:
-            help_result = await runner.run([driver.binary, "plugin", "validate", "--help"], timeout_s=20)
-            add(
-                Capability(
-                    "plugin.validate",
-                    "validate" in (help_result.stdout + help_result.stderr).lower(),
-                    "probe",
-                )
-            )
-        except Exception as exc:
-            add(Capability("plugin.validate", False, "probe", reason=f"{type(exc).__name__}: {exc}"))
+        async def _automode_cap() -> Capability:
+            try:
+                verdict = await driver.auto_mode_test("Bash", {"command": "ls"})
+                ok = verdict["decision"] in {"allow", "deny"}
+                return Capability("automode.test", ok, "probe", detail=f"benign probe -> {verdict['decision'] or 'no decision'}")
+            except Exception as exc:
+                return Capability("automode.test", False, "probe", reason=f"{type(exc).__name__}: {exc}")
+
+        async def _agents_cap() -> Capability:
+            try:
+                agents_result = await driver.agents()
+                return Capability("agents.list", agents_result.exit_code == 0, "probe")
+            except Exception as exc:
+                return Capability("agents.list", False, "probe", reason=f"{type(exc).__name__}: {exc}")
+
+        async def _mcp_cap() -> Capability:
+            try:
+                help_result = await runner.run([driver.binary, "mcp", "doctor", "--help"], timeout_s=20)
+                return Capability("mcp.doctor", "--config-only" in (help_result.stdout + help_result.stderr), "probe")
+            except Exception as exc:
+                return Capability("mcp.doctor", False, "probe", reason=f"{type(exc).__name__}: {exc}")
+
+        async def _plugin_cap() -> Capability:
+            try:
+                help_result = await runner.run([driver.binary, "plugin", "validate", "--help"], timeout_s=20)
+                return Capability("plugin.validate", "validate" in (help_result.stdout + help_result.stderr).lower(), "probe")
+            except Exception as exc:
+                return Capability("plugin.validate", False, "probe", reason=f"{type(exc).__name__}: {exc}")
+
+        caps.extend(await asyncio.gather(_automode_cap(), _agents_cap(), _mcp_cap(), _plugin_cap()))
     else:
         for key in ("automode.test", "agents.list", "mcp.doctor", "plugin.validate"):
             add(Capability(key, False, "blocked", reason="puku-cli binary not available"))

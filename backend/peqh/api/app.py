@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -833,18 +834,30 @@ def create_app(settings: Settings | None = None, orchestrator: Orchestrator | No
     async def discover_versions(product_key: str) -> dict[str, Any]:
         return await product_versions(product_key)
 
+    # Registry probe caches: live CLI spawns cost ~700ms each; page loads must not
+    # re-probe on every mount. Models/agents change rarely — cache aggressively.
+    _models_cache: dict[str, Any] = {"at": 0.0, "data": None}
+    _agents_cache: dict[str, Any] = {"at": 0.0, "data": None}
+
     async def _discovered_models() -> list[str]:
+        now_mono = time.monotonic()
+        if _models_cache["data"] is not None and now_mono - _models_cache["at"] < 300:
+            return _models_cache["data"]
+        result_models: list[str] = []
         if orch_local.driver.available():
             try:
-                models = await orch_local.driver.models()
-                if models:
-                    return models
+                probed = await orch_local.driver.models()
+                if probed:
+                    result_models = probed
             except Exception:
                 pass
-        env = orch_local.latest_environment()
-        if env is not None:
-            return [str(m) for m in (env.payload.get("models") or [])]
-        return []
+        if not result_models:
+            env = orch_local.latest_environment()
+            if env is not None:
+                result_models = [str(m) for m in (env.payload.get("models") or [])]
+        _models_cache["at"] = now_mono
+        _models_cache["data"] = result_models
+        return result_models
 
     @app.get("/api/v1/models")
     async def list_models(provider: str | None = None) -> dict[str, Any]:
@@ -859,11 +872,17 @@ def create_app(settings: Settings | None = None, orchestrator: Orchestrator | No
         return await list_models()
 
     async def _agents_live() -> list[dict[str, Any]]:
+        now_mono = time.monotonic()
+        if _agents_cache["data"] is not None and now_mono - _agents_cache["at"] < 120:
+            return _agents_cache["data"]
         if not orch_local.driver.available():
             raise UnsupportedCapability("puku-cli binary not available", {"searched": orch_local.driver.binary})
         result = await orch_local.driver.agents()
         found = re.findall(r"^\s*(.+?)\s+·\s+(\S+)\s*$", result.stdout, flags=re.MULTILINE)
-        return [{"name": name.strip(), "model": model.strip(), "agent_type": "built-in" if model.strip() == "inherit" else "custom"} for name, model in found]
+        agents = [{"name": name.strip(), "model": model.strip(), "agent_type": "built-in" if model.strip() == "inherit" else "custom"} for name, model in found]
+        _agents_cache["at"] = now_mono
+        _agents_cache["data"] = agents
+        return agents
 
     @app.get("/api/v1/agents")
     async def list_agents() -> dict[str, Any]:
